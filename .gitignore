@@ -1,0 +1,8 @@
+.vs/
+bin/
+build/
+x64/
+*.user
+*.pdb
+*.ilk
+autotest/
