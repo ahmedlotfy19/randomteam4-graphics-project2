@@ -1,5 +1,11 @@
-// Minimal OpenGL 3.3 core loader (no external libraries): Windows' opengl32 only exports GL 1.1,
-// everything newer is fetched with wglGetProcAddress.
+// A small OpenGL 3.3 loader (no external libraries).
+//
+// Windows' opengl32.dll only gives us the very old OpenGL 1.1 functions. Every newer function
+// (buffers, shaders, vertex arrays...) has to be looked up by name at run time from the graphics
+// driver. For each function we use, this file declares:
+//   1. a function-pointer type, e.g.  PFN_glGenBuffers
+//   2. a variable of that type with the normal OpenGL name, e.g.  glGenBuffers
+// createGLContext() fills in all these variables, after which they can be called like normal functions.
 #pragma once
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -15,6 +21,7 @@ typedef char GLchar;
 typedef ptrdiff_t GLsizeiptr;
 typedef ptrdiff_t GLintptr;
 
+// OpenGL constants that are newer than OpenGL 1.1 (values come from the OpenGL specification)
 #define GL_ARRAY_BUFFER 0x8892
 #define GL_ELEMENT_ARRAY_BUFFER 0x8893
 #define GL_STATIC_DRAW 0x88E4
@@ -35,42 +42,78 @@ typedef ptrdiff_t GLintptr;
 #define GL_TEXTURE_MAX_ANISOTROPY 0x84FE
 #define GL_MAX_TEXTURE_MAX_ANISOTROPY 0x84FF
 
-#define GL_FUNCS(X)                                                                                  \
-    X(void, glGenBuffers, (GLsizei n, GLuint * buffers))                                             \
-    X(void, glDeleteBuffers, (GLsizei n, const GLuint* buffers))                                     \
-    X(void, glBindBuffer, (GLenum target, GLuint buffer))                                            \
-    X(void, glBufferData, (GLenum target, GLsizeiptr size, const void* data, GLenum usage))          \
-    X(void, glBufferSubData, (GLenum target, GLintptr offset, GLsizeiptr size, const void* data))    \
-    X(void, glGenVertexArrays, (GLsizei n, GLuint * arrays))                                         \
-    X(void, glDeleteVertexArrays, (GLsizei n, const GLuint* arrays))                                 \
-    X(void, glBindVertexArray, (GLuint array))                                                       \
-    X(void, glEnableVertexAttribArray, (GLuint index))                                               \
-    X(void, glVertexAttribPointer, (GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void* pointer)) \
-    X(GLuint, glCreateShader, (GLenum type))                                                         \
-    X(void, glDeleteShader, (GLuint shader))                                                         \
-    X(void, glShaderSource, (GLuint shader, GLsizei count, const GLchar* const* string, const GLint* length)) \
-    X(void, glCompileShader, (GLuint shader))                                                        \
-    X(void, glGetShaderiv, (GLuint shader, GLenum pname, GLint * params))                            \
-    X(void, glGetShaderInfoLog, (GLuint shader, GLsizei bufSize, GLsizei * length, GLchar * infoLog)) \
-    X(GLuint, glCreateProgram, (void))                                                               \
-    X(void, glDeleteProgram, (GLuint program))                                                       \
-    X(void, glAttachShader, (GLuint program, GLuint shader))                                         \
-    X(void, glLinkProgram, (GLuint program))                                                         \
-    X(void, glGetProgramiv, (GLuint program, GLenum pname, GLint * params))                          \
-    X(void, glGetProgramInfoLog, (GLuint program, GLsizei bufSize, GLsizei * length, GLchar * infoLog)) \
-    X(void, glUseProgram, (GLuint program))                                                          \
-    X(GLint, glGetUniformLocation, (GLuint program, const GLchar* name))                             \
-    X(void, glUniform1i, (GLint location, GLint v0))                                                 \
-    X(void, glUniform1f, (GLint location, GLfloat v0))                                               \
-    X(void, glUniform2f, (GLint location, GLfloat v0, GLfloat v1))                                   \
-    X(void, glUniform3f, (GLint location, GLfloat v0, GLfloat v1, GLfloat v2))                       \
-    X(void, glUniformMatrix4fv, (GLint location, GLsizei count, GLboolean transpose, const GLfloat* value)) \
-    X(void, glActiveTexture, (GLenum texture))                                                       \
-    X(void, glGenerateMipmap, (GLenum target))
+// ---- buffers
+typedef void (APIENTRY* PFN_glGenBuffers)(GLsizei n, GLuint* buffers);
+typedef void (APIENTRY* PFN_glDeleteBuffers)(GLsizei n, const GLuint* buffers);
+typedef void (APIENTRY* PFN_glBindBuffer)(GLenum target, GLuint buffer);
+typedef void (APIENTRY* PFN_glBufferData)(GLenum target, GLsizeiptr size, const void* data, GLenum usage);
+typedef void (APIENTRY* PFN_glBufferSubData)(GLenum target, GLintptr offset, GLsizeiptr size, const void* data);
+extern PFN_glGenBuffers glGenBuffers;
+extern PFN_glDeleteBuffers glDeleteBuffers;
+extern PFN_glBindBuffer glBindBuffer;
+extern PFN_glBufferData glBufferData;
+extern PFN_glBufferSubData glBufferSubData;
 
-#define GL_DECLARE(ret, name, args) typedef ret(APIENTRY* PFN_##name) args; extern PFN_##name name;
-GL_FUNCS(GL_DECLARE)
-#undef GL_DECLARE
+// ---- vertex arrays
+typedef void (APIENTRY* PFN_glGenVertexArrays)(GLsizei n, GLuint* arrays);
+typedef void (APIENTRY* PFN_glDeleteVertexArrays)(GLsizei n, const GLuint* arrays);
+typedef void (APIENTRY* PFN_glBindVertexArray)(GLuint array);
+typedef void (APIENTRY* PFN_glEnableVertexAttribArray)(GLuint index);
+typedef void (APIENTRY* PFN_glVertexAttribPointer)(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void* pointer);
+extern PFN_glGenVertexArrays glGenVertexArrays;
+extern PFN_glDeleteVertexArrays glDeleteVertexArrays;
+extern PFN_glBindVertexArray glBindVertexArray;
+extern PFN_glEnableVertexAttribArray glEnableVertexAttribArray;
+extern PFN_glVertexAttribPointer glVertexAttribPointer;
 
-// Creates a window-bound OpenGL 3.3 core context (with 4x MSAA when available).
+// ---- shaders and programs
+typedef GLuint (APIENTRY* PFN_glCreateShader)(GLenum type);
+typedef void (APIENTRY* PFN_glDeleteShader)(GLuint shader);
+typedef void (APIENTRY* PFN_glShaderSource)(GLuint shader, GLsizei count, const GLchar* const* string, const GLint* length);
+typedef void (APIENTRY* PFN_glCompileShader)(GLuint shader);
+typedef void (APIENTRY* PFN_glGetShaderiv)(GLuint shader, GLenum pname, GLint* params);
+typedef void (APIENTRY* PFN_glGetShaderInfoLog)(GLuint shader, GLsizei bufSize, GLsizei* length, GLchar* infoLog);
+typedef GLuint (APIENTRY* PFN_glCreateProgram)(void);
+typedef void (APIENTRY* PFN_glDeleteProgram)(GLuint program);
+typedef void (APIENTRY* PFN_glAttachShader)(GLuint program, GLuint shader);
+typedef void (APIENTRY* PFN_glLinkProgram)(GLuint program);
+typedef void (APIENTRY* PFN_glGetProgramiv)(GLuint program, GLenum pname, GLint* params);
+typedef void (APIENTRY* PFN_glGetProgramInfoLog)(GLuint program, GLsizei bufSize, GLsizei* length, GLchar* infoLog);
+typedef void (APIENTRY* PFN_glUseProgram)(GLuint program);
+extern PFN_glCreateShader glCreateShader;
+extern PFN_glDeleteShader glDeleteShader;
+extern PFN_glShaderSource glShaderSource;
+extern PFN_glCompileShader glCompileShader;
+extern PFN_glGetShaderiv glGetShaderiv;
+extern PFN_glGetShaderInfoLog glGetShaderInfoLog;
+extern PFN_glCreateProgram glCreateProgram;
+extern PFN_glDeleteProgram glDeleteProgram;
+extern PFN_glAttachShader glAttachShader;
+extern PFN_glLinkProgram glLinkProgram;
+extern PFN_glGetProgramiv glGetProgramiv;
+extern PFN_glGetProgramInfoLog glGetProgramInfoLog;
+extern PFN_glUseProgram glUseProgram;
+
+// ---- uniforms (values sent to the shaders)
+typedef GLint (APIENTRY* PFN_glGetUniformLocation)(GLuint program, const GLchar* name);
+typedef void (APIENTRY* PFN_glUniform1i)(GLint location, GLint v0);
+typedef void (APIENTRY* PFN_glUniform1f)(GLint location, GLfloat v0);
+typedef void (APIENTRY* PFN_glUniform2f)(GLint location, GLfloat v0, GLfloat v1);
+typedef void (APIENTRY* PFN_glUniform3f)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2);
+typedef void (APIENTRY* PFN_glUniformMatrix4fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat* value);
+extern PFN_glGetUniformLocation glGetUniformLocation;
+extern PFN_glUniform1i glUniform1i;
+extern PFN_glUniform1f glUniform1f;
+extern PFN_glUniform2f glUniform2f;
+extern PFN_glUniform3f glUniform3f;
+extern PFN_glUniformMatrix4fv glUniformMatrix4fv;
+
+// ---- textures
+typedef void (APIENTRY* PFN_glActiveTexture)(GLenum texture);
+typedef void (APIENTRY* PFN_glGenerateMipmap)(GLenum target);
+extern PFN_glActiveTexture glActiveTexture;
+extern PFN_glGenerateMipmap glGenerateMipmap;
+
+// Creates an OpenGL 3.3 core context for the window (with 4x anti-aliasing when available)
+// and loads all the functions above. On failure it returns false and writes a message into err.
 bool createGLContext(HWND hwnd, HDC& dc, HGLRC& rc, char* err, int errLen);
