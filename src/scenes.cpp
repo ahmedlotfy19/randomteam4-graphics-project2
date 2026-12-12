@@ -4,10 +4,11 @@
 
 extern std::string g_assetDir;   // set in main.cpp
 
+// Loads assets/models/<name>.obj. Each model is loaded only once; later calls reuse it.
 Model* getModel(const std::string& name) {
     static std::map<std::string, Model*> models;
-    auto it = models.find(name);
-    if (it != models.end()) return it->second;
+    if (models.count(name)) return models[name];
+
     Model* m = new Model();
     m->name = name;
     std::string err;
@@ -19,6 +20,10 @@ Model* getModel(const std::string& name) {
     return m;
 }
 
+// Adds an object to the scene and returns it so its settings can be changed.
+//   label  = name shown on screen       model = file name in assets/models
+//   pos    = position in the room       yaw   = rotation around the vertical axis (degrees)
+//   col    = how the player collides with it (box, circle or not at all)
 static SceneObject& add(Scene& s, const char* label, const char* model, vec3 pos, float yaw, Collider col = COL_BOX) {
     SceneObject o;
     o.label = label;
@@ -30,16 +35,31 @@ static SceneObject& add(Scene& s, const char* label, const char* model, vec3 pos
     return s.objects.back();
 }
 
-static void setNames(LightRig& L, std::initializer_list<const char*> d, std::initializer_list<const char*> p, std::initializer_list<const char*> s) {
-    int i = 0; for (auto n : d) L.dirNames[i++] = n;
-    i = 0; for (auto n : p) L.pointNames[i++] = n;
-    i = 0; for (auto n : s) L.spotNames[i++] = n;
+// Fills in the names of the 4 colour presets of one light.
+static void setNames(std::string names[4], const char* a, const char* b, const char* c, const char* d) {
+    names[0] = a;
+    names[1] = b;
+    names[2] = c;
+    names[3] = d;
 }
 
+// Fills in the 4 colour presets of one light.
+static void setColors(vec3 colors[4], vec3 a, vec3 b, vec3 c, vec3 d) {
+    colors[0] = a;
+    colors[1] = b;
+    colors[2] = c;
+    colors[3] = d;
+}
+
+// Finds an object by its label and returns its position in the list (-1 if not found).
 static int indexOf(Scene& s, const char* label) {
-    for (size_t i = 0; i < s.objects.size(); i++) if (s.objects[i].label == label) return (int)i;
+    for (size_t i = 0; i < s.objects.size(); i++) {
+        if (s.objects[i].label == label) return (int)i;
+    }
     return -1;
 }
+
+static const vec3 OFF(0, 0, 0);   // the last preset of every light switches it off
 
 // ------------------------------------------------------------------ Room 1 : Research & Cryo Bay
 static Scene buildCryoBay() {
@@ -100,17 +120,26 @@ static Scene buildCryoBay() {
     }
 
     LightRig& L = s.lights;
-    L.dirDirection = normalize(vec3(0.25f, -0.55f, 0.8f));   // starlight through the north window
-    L.dirPalette[0] = vec3(0.32f, 0.4f, 0.62f);  L.dirPalette[1] = vec3(0.65f, 0.65f, 0.6f);
-    L.dirPalette[2] = vec3(0.12f, 0.1f, 0.25f);  L.dirPalette[3] = vec3(0, 0, 0);
-    L.pointObject = indexOf(s, "Emergency Beacon"); L.pointLocal = vec3(0, -0.05f, 0.75f);
-    L.pointPalette[0] = vec3(3.2f, 0.35f, 0.2f); L.pointPalette[1] = vec3(3.0f, 1.6f, 0.3f);
-    L.pointPalette[2] = vec3(0.4f, 2.0f, 3.2f);  L.pointPalette[3] = vec3(0, 0, 0);
-    L.spotObject = indexOf(s, "Overhead Lamp"); L.spotLocal = vec3(0, -1.15f, 0); L.spotLocalDir = vec3(0, -1, 0);
-    L.spotInner = 24; L.spotOuter = 36;
-    L.spotPalette[0] = vec3(4.2f, 4.0f, 3.6f);   L.spotPalette[1] = vec3(2.2f, 3.4f, 4.4f);
-    L.spotPalette[2] = vec3(4.4f, 2.6f, 1.2f);   L.spotPalette[3] = vec3(0, 0, 0);
-    setNames(L, {"COLD STARLIGHT", "BRIGHT", "DIM VIOLET", "OFF"}, {"RED", "AMBER", "CYAN", "OFF"}, {"WHITE", "ICE BLUE", "WARM", "OFF"});
+
+    // directional light: starlight through the north window
+    L.dirDirection = normalize(vec3(0.25f, -0.55f, 0.8f));
+    setColors(L.dirPalette, vec3(0.32f, 0.4f, 0.62f), vec3(0.65f, 0.65f, 0.6f), vec3(0.12f, 0.1f, 0.25f), OFF);
+    setNames(L.dirNames, "COLD STARLIGHT", "BRIGHT", "DIM VIOLET", "OFF");
+
+    // point light: inside the emergency beacon
+    L.pointObject = indexOf(s, "Emergency Beacon");
+    L.pointLocal = vec3(0, -0.05f, 0.75f);
+    setColors(L.pointPalette, vec3(3.2f, 0.35f, 0.2f), vec3(3.0f, 1.6f, 0.3f), vec3(0.4f, 2.0f, 3.2f), OFF);
+    setNames(L.pointNames, "RED", "AMBER", "CYAN", "OFF");
+
+    // spotlight: shines straight down from the overhead lamp
+    L.spotObject = indexOf(s, "Overhead Lamp");
+    L.spotLocal = vec3(0, -1.15f, 0);
+    L.spotLocalDir = vec3(0, -1, 0);
+    L.spotInner = 24;
+    L.spotOuter = 36;
+    setColors(L.spotPalette, vec3(4.2f, 4.0f, 3.6f), vec3(2.2f, 3.4f, 4.4f), vec3(4.4f, 2.6f, 1.2f), OFF);
+    setNames(L.spotNames, "WHITE", "ICE BLUE", "WARM", "OFF");
     return s;
 }
 
@@ -174,25 +203,38 @@ static Scene buildReactorRoom() {
     }
 
     LightRig& L = s.lights;
+
+    // directional light
     L.dirDirection = normalize(vec3(-0.35f, -0.85f, -0.3f));
-    L.dirPalette[0] = vec3(0.28f, 0.33f, 0.5f);  L.dirPalette[1] = vec3(0.6f, 0.58f, 0.52f);
-    L.dirPalette[2] = vec3(0.2f, 0.08f, 0.1f);   L.dirPalette[3] = vec3(0, 0, 0);
-    L.pointObject = indexOf(s, "Alarm Siren"); L.pointLocal = vec3(0, 0, 0.9f);
-    L.pointPalette[0] = vec3(3.4f, 1.5f, 0.25f); L.pointPalette[1] = vec3(3.4f, 0.3f, 0.2f);
-    L.pointPalette[2] = vec3(0.4f, 3.0f, 1.2f);  L.pointPalette[3] = vec3(0, 0, 0);
-    // floodlight housing is tilted 23 degrees down towards its local +Z
+    setColors(L.dirPalette, vec3(0.28f, 0.33f, 0.5f), vec3(0.6f, 0.58f, 0.52f), vec3(0.2f, 0.08f, 0.1f), OFF);
+    setNames(L.dirNames, "COLD STARLIGHT", "BRIGHT", "BLOOD RED", "OFF");
+
+    // point light: inside the alarm siren
+    L.pointObject = indexOf(s, "Alarm Siren");
+    L.pointLocal = vec3(0, 0, 0.9f);
+    setColors(L.pointPalette, vec3(3.4f, 1.5f, 0.25f), vec3(3.4f, 0.3f, 0.2f), vec3(0.4f, 3.0f, 1.2f), OFF);
+    setNames(L.pointNames, "AMBER", "RED", "GREEN", "OFF");
+
+    // spotlight: the floodlight housing is tilted 23 degrees down, towards its local +Z
+    float tilt = radians(23);
     L.spotObject = indexOf(s, "Floodlight");
-    L.spotLocal = vec3(0, -0.7f - 0.18f * std::sin(radians(23)), 0.18f * std::cos(radians(23)));
-    L.spotLocalDir = vec3(0, -std::sin(radians(23)), std::cos(radians(23)));
-    L.spotInner = 11; L.spotOuter = 17;
-    L.spotPalette[0] = vec3(9.0f, 8.6f, 7.8f);   L.spotPalette[1] = vec3(5.0f, 7.5f, 10.0f);
-    L.spotPalette[2] = vec3(10.0f, 5.5f, 2.2f);  L.spotPalette[3] = vec3(0, 0, 0);
-    setNames(L, {"COLD STARLIGHT", "BRIGHT", "BLOOD RED", "OFF"}, {"AMBER", "RED", "GREEN", "OFF"}, {"WHITE", "ICE BLUE", "SODIUM", "OFF"});
+    L.spotLocal = vec3(0, -0.7f - 0.18f * std::sin(tilt), 0.18f * std::cos(tilt));
+    L.spotLocalDir = vec3(0, -std::sin(tilt), std::cos(tilt));
+    L.spotInner = 11;
+    L.spotOuter = 17;
+    setColors(L.spotPalette, vec3(9.0f, 8.6f, 7.8f), vec3(5.0f, 7.5f, 10.0f), vec3(10.0f, 5.5f, 2.2f), OFF);
+    setNames(L.spotNames, "WHITE", "ICE BLUE", "SODIUM", "OFF");
     return s;
 }
 
 void buildScenes(std::vector<Scene>& scenes) {
     scenes.push_back(buildCryoBay());
     scenes.push_back(buildReactorRoom());
-    for (auto& s : scenes) { s.playerPos = s.startPos; s.playerYaw = s.startYaw; s.playerPitch = 0; }
+
+    // the player starts at each room's start position
+    for (Scene& s : scenes) {
+        s.playerPos = s.startPos;
+        s.playerYaw = s.startYaw;
+        s.playerPitch = 0;
+    }
 }
